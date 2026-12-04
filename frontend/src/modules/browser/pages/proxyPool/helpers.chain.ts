@@ -305,6 +305,22 @@ export function toChainSocks5Hop(hop: ChainHopForm): ChainSocks5HopConfig {
   }
 }
 
+/**
+ * 把第一层 hop 转成代理 URL（如 socks5://user:pass@host:port），用于链式代理从 API 拉取节点。
+ * 第一层出口 IP 固定，通常已加入代理 API 白名单，因此拉取走这一层。
+ */
+export function buildFirstHopFetchProxyURL(hop: ChainHopForm): string {
+  const normalized = toChainSocks5Hop(hop)
+  if (!normalized.server) {
+    throw new Error('请先填写第一层代理地址，再走第一层代理拉取')
+  }
+  const protocol = normalized.protocol === 'http' ? 'http' : 'socks5'
+  const auth = normalized.username
+    ? `${encodeURIComponent(normalized.username)}${normalized.password ? `:${encodeURIComponent(normalized.password)}` : ''}@`
+    : ''
+  return `${protocol}://${auth}${normalized.server}:${normalized.port}`
+}
+
 /** 解析单条落地代理文本。失败返回 null，不抛错，便于批量时跳过坏行。 */
 function parseChainEndpoint(rawInput: string, fallbackProtocol: 'http' | 'socks5' = 'socks5'): ChainSocks5HopConfig | null {
   let raw = rawInput.trim()

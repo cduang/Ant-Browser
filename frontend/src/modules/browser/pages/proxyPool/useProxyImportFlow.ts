@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { toast } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
-import { fetchClashImportFromURL, fetchTextImportFromURL, setSourceIgnoredProxyNames } from '../../api'
+import { fetchClashImportFromURL, fetchTextImportFromURL, fetchTextImportFromURLViaProxyConfig, setSourceIgnoredProxyNames } from '../../api'
 import {
+  CHAIN_FETCH_VIA_FIRST_HOP,
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
   INITIAL_CHAIN_IMPORT_FORM,
   INITIAL_DIRECT_IMPORT_FORM,
   applyChainImportText,
   buildChainImportCandidate,
+  buildFirstHopFetchProxyURL,
   buildChainImportCandidatesFromText,
   buildDirectImportCandidate,
   buildDirectImportCandidatesFromText,
@@ -172,7 +174,10 @@ export function useProxyImportFlow({
     setFetchingImportUrl(true)
     try {
       if (importMode === 'chain') {
-        const result = await fetchTextImportFromURL(targetURL, importFetchProxyId)
+        const viaFirstHop = importFetchProxyId === CHAIN_FETCH_VIA_FIRST_HOP
+        const result = viaFirstHop
+          ? await fetchTextImportFromURLViaProxyConfig(targetURL, buildFirstHopFetchProxyURL(chainImportForm.first))
+          : await fetchTextImportFromURL(targetURL)
         const content = (result?.content || '').trim()
         if (!content) throw new Error('代理 API 返回内容为空')
         const parsed = buildChainImportCandidatesFromText(content, {

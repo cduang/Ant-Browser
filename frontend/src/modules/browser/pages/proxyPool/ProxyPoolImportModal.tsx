@@ -1,6 +1,7 @@
 import { Button, FormItem, Input, Modal, Select, Switch, Textarea } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
 import {
+  CHAIN_FETCH_VIA_FIRST_HOP,
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
   DIRECT_PROXY_PROTOCOL_OPTIONS,
@@ -53,6 +54,12 @@ interface ProxyPoolImportModalProps {
   onCopyDirectTemplate: () => void
   onDirectImportFormChange: (patch: Partial<DirectImportForm>) => void
 }
+
+// 链式代理拉取 API 的通道：第一层出口 IP 固定（通常已加白名单），因此不列出代理池节点。
+const CHAIN_FETCH_PROXY_OPTIONS = [
+  { value: '', label: '本地直连' },
+  { value: CHAIN_FETCH_VIA_FIRST_HOP, label: '走第一层代理' },
+]
 
 const importModeTabs: Array<{ value: ProxyImportMode; label: string; hint: string }> = [
   { value: 'clash', label: 'Clash 订阅 / YAML', hint: '订阅或 Clash 节点列表' },
@@ -391,16 +398,7 @@ export function ProxyPoolImportModal({
                   value={importFetchProxyId}
                   onChange={(event) => onImportFetchProxyIdChange(event.target.value)}
                   disabled={fetchingImportUrl}
-                  options={[
-                    { value: '', label: '直连拉取' },
-                    ...fetchProxyOptions.map(proxy => {
-                      const latency = proxy.lastLatencyMs
-                      return {
-                        value: proxy.proxyId,
-                        label: `${proxy.proxyName || proxy.proxyId}${typeof latency === 'number' && latency > 0 ? ` · ${latency}ms` : ''}`,
-                      }
-                    }),
-                  ]}
+                  options={CHAIN_FETCH_PROXY_OPTIONS}
                 />
                 <Button variant="secondary" onClick={onFetchImportUrl} loading={fetchingImportUrl} disabled={!importUrl.trim()}>
                   从 API 获取

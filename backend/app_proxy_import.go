@@ -49,7 +49,32 @@ func (a *App) BrowserProxyFetchTextByURLWithProxy(rawURL string, proxyID string)
 	return a.browserProxyFetchTextByURL(rawURL, proxyID)
 }
 
-func (a *App) browserProxyFetchTextByURL(rawURL string, proxyID string) (map[string]interface{}, error) {
+// BrowserProxyFetchTextByURLWithProxyConfig 使用原始代理配置字符串（例如链式代理第一层
+// socks5://127.0.0.1:7890）拉取代理 API 文本。第一层出口 IP 固定，适合 API 已加白名单的场景。
+func (a *App) BrowserProxyFetchTextByURLWithProxyConfig(rawURL string, proxyConfig string) (map[string]interface{}, error) {
+	parsedURL, err := validateProxyAPIURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+
+	proxyConfig = strings.TrimSpace(proxyConfig)
+	if proxyConfig == "" {
+		return nil, fmt.Errorf("拉取代理配置不能为空")
+	}
+	if a == nil || a.config == nil {
+		return nil, fmt.Errorf("代理拉取需要应用配置已初始化")
+	}
+	connectorType := config.NormalizeBrowserConnectorType(a.config.Browser.DefaultConnectorType)
+	proxies := a.getLatestProxies()
+	client, err := proxy.BuildProxyHTTPClient(proxyConfig, "", proxies, a.xrayMgr, a.singboxMgr, a.clashMgr, a.mieruMgr, connectorType, clashSubscriptionTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("第一层代理连接失败: %w", err)
+	}
+
+	return a.fetchProxyAPITextWithClient(parsedURL, client)
+}
+
+func validateProxyAPIURL(rawURL string) (*url.URL, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
 		return nil, fmt.Errorf("代理 API URL 不能为空")
@@ -62,6 +87,14 @@ func (a *App) browserProxyFetchTextByURL(rawURL string, proxyID string) (map[str
 	if scheme != "http" && scheme != "https" {
 		return nil, fmt.Errorf("仅支持 http/https URL")
 	}
+	return parsedURL, nil
+}
+
+func (a *App) browserProxyFetchTextByURL(rawURL string, proxyID string) (map[string]interface{}, error) {
+	parsedURL, err := validateProxyAPIURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
 
 	client := &http.Client{Timeout: clashSubscriptionTimeout}
 	if proxyID != "" {
@@ -72,6 +105,10 @@ func (a *App) browserProxyFetchTextByURL(rawURL string, proxyID string) (map[str
 		client = proxyClient
 	}
 
+	return a.fetchProxyAPITextWithClient(parsedURL, client)
+}
+
+func (a *App) fetchProxyAPITextWithClient(parsedURL *url.URL, client *http.Client) (map[string]interface{}, error) {
 	content, err := fetchProxyTextWithFallback(client, parsedURL.String(), clashSubscriptionTimeout)
 	if err != nil {
 		return nil, err

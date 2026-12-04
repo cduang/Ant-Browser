@@ -1,7 +1,7 @@
 import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
-import { CHAIN_QUICK_IMPORT_TEMPLATE, DIRECT_QUICK_IMPORT_TEMPLATE } from '../pages/proxyPool/helpers'
+import { CHAIN_FETCH_VIA_FIRST_HOP, CHAIN_QUICK_IMPORT_TEMPLATE, DIRECT_QUICK_IMPORT_TEMPLATE } from '../pages/proxyPool/helpers'
 import {
   DIRECT_PROXY_PROTOCOL_OPTIONS,
   type ChainHopForm,
@@ -10,6 +10,12 @@ import {
   type ProxyDisplayInfo,
   type ProxyImportMode,
 } from './ProxyImportModal.types'
+
+// 链式代理拉取 API 的通道：第一层出口 IP 固定（通常已加白名单），因此不列出代理池节点。
+const CHAIN_FETCH_PROXY_OPTIONS = [
+  { value: '', label: '本地直连' },
+  { value: CHAIN_FETCH_VIA_FIRST_HOP, label: '走第一层代理' },
+]
 
 interface ProxyImportModalViewProps {
   open: boolean
@@ -398,13 +404,7 @@ export function ProxyImportModalView({
                   value={importFetchProxyId}
                   onChange={e => onImportFetchProxyIdChange(e.target.value)}
                   disabled={fetchingImportUrl}
-                  options={[
-                    { value: '', label: '直连拉取' },
-                    ...fetchProxyOptions.map(proxy => ({
-                      value: proxy.proxyId,
-                      label: proxy.proxyName || proxy.proxyId,
-                    })),
-                  ]}
+                  options={CHAIN_FETCH_PROXY_OPTIONS}
                 />
                 <Button variant="secondary" onClick={onFetchImportURL} loading={fetchingImportUrl} disabled={!importUrl.trim()}>
                   从 API 获取

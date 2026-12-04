@@ -62,6 +62,9 @@ export interface ChainSocks5Config {
 
 export const CHAIN_SOCKS5_PREFIX = 'chain+socks5://'
 
+/** 链式代理「代理 API URL」拉取通道：走第一层代理（出口 IP 固定，通常已加入 API 白名单）。 */
+export const CHAIN_FETCH_VIA_FIRST_HOP = '__chain_first_hop__'
+
 /** 链式代理默认第一层：本机 SOCKS5 出口。批量导入纯文本节点时会自动套用。 */
 export const DEFAULT_CHAIN_FIRST_HOP: ChainSocks5HopConfig = {
   protocol: 'socks5',

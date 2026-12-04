@@ -288,6 +288,29 @@ export async function fetchTextImportFromURL(targetURL: string, proxyId = ''): P
   throw new Error('当前环境不支持代理 API URL 导入')
 }
 
+/** 通过指定代理配置（如链式第一层 socks5://host:port）拉取代理 API 文本；出口 IP 固定，适合已加白名单的场景。 */
+export async function fetchTextImportFromURLViaProxyConfig(targetURL: string, proxyConfig: string): Promise<TextImportURLResult> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserProxyFetchTextByURLWithProxyConfig) {
+    return (await bindings.BrowserProxyFetchTextByURLWithProxyConfig(targetURL, proxyConfig)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+
+  const goApp = getGoApp()
+  if (goApp?.BrowserProxyFetchTextByURLWithProxyConfig) {
+    return (await goApp.BrowserProxyFetchTextByURLWithProxyConfig(targetURL, proxyConfig)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+
+  throw new Error('当前版本不支持走第一层代理拉取，请升级客户端')
+}
+
 export async function saveBrowserProxies(proxies: BrowserProxy[]): Promise<boolean> {
   const bindings: any = await getBindings()
   if (bindings?.SaveBrowserProxies) {

@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
-import { fetchClashImportFromURL, fetchTextImportFromURL, saveBrowserProxies } from '../api'
+import { fetchClashImportFromURL, fetchTextImportFromURL, fetchTextImportFromURLViaProxyConfig, saveBrowserProxies } from '../api'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
 import {
+  CHAIN_FETCH_VIA_FIRST_HOP,
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
   applyChainImportText,
   buildChainImportCandidatesFromText,
   buildDirectImportCandidatesFromText,
+  buildFirstHopFetchProxyURL,
   toChainSocks5Hop,
   parseDirectImportText,
 } from '../pages/proxyPool/helpers'
@@ -119,7 +121,10 @@ export function ProxyImportModal({
     setFetchingImportUrl(true)
     try {
       if (importMode === 'chain') {
-        const result = await fetchTextImportFromURL(targetURL, importFetchProxyId)
+        const viaFirstHop = importFetchProxyId === CHAIN_FETCH_VIA_FIRST_HOP
+        const result = viaFirstHop
+          ? await fetchTextImportFromURLViaProxyConfig(targetURL, buildFirstHopFetchProxyURL(chainImportForm.first))
+          : await fetchTextImportFromURL(targetURL)
         const content = (result?.content || '').trim()
         if (!content) throw new Error('代理 API 返回内容为空')
         const parsed = buildChainImportCandidatesFromText(content, {
