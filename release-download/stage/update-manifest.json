@@ -1,0 +1,23 @@
+{
+  "version": "1.9.9",
+  "notesUrl": "https://github.com/cduang/Ant-Browser/releases/tag/v1.9.9",
+  "force": false,
+  "assets": {
+    "windows-amd64": {
+      "name": "AntBrowser-Setup-1.9.9.exe",
+      "sha256": "265c82d36c8b129b67f214db438f5637091a650677b898dacd839faafeb786f5"
+    },
+    "darwin-amd64": {
+      "name": "AntBrowser-1.9.9-macos-amd64.zip",
+      "sha256": "be0d4f2354ec269dbf63b9beae946f95df0cbc18e1b440cc553e12469268fd12"
+    },
+    "linux-amd64": {
+      "name": "ant-browser_1.9.9_amd64.deb",
+      "sha256": "3606a6168442c70e2da002ca4b736eeac8effdde608972b65c8e0cf1fa40137d"
+    },
+    "linux-arm64": {
+      "name": "ant-browser_1.9.9_arm64.deb",
+      "sha256": "d0a406c52c68769bc458a79c532b155d5477387ff1251022ca127280c27eb2bd"
+    }
+  }
+}
