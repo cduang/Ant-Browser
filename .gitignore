@@ -152,3 +152,6 @@ accounts.yml
 *.orig
 # Runtime lock
 app-instance.lock
+
+# 本地发布产物下载缓存
+/release-download/
