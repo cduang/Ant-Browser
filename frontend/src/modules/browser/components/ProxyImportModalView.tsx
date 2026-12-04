@@ -1,7 +1,7 @@
 import { Button, FormItem, Input, Modal, Select, Table, Textarea } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
-import { DIRECT_QUICK_IMPORT_TEMPLATE } from '../pages/proxyPool/helpers'
+import { CHAIN_QUICK_IMPORT_TEMPLATE, DIRECT_QUICK_IMPORT_TEMPLATE } from '../pages/proxyPool/helpers'
 import {
   DIRECT_PROXY_PROTOCOL_OPTIONS,
   type ChainHopForm,
@@ -25,6 +25,7 @@ interface ProxyImportModalViewProps {
   importNamePrefix: string
   importGroupName: string
   directImportText: string
+  chainImportText: string
   directImportForm: DirectImportForm
   chainImportForm: ChainImportForm
   groups: string[]
@@ -47,6 +48,10 @@ interface ProxyImportModalViewProps {
   onDirectImportFormChange: import("react").Dispatch<import("react").SetStateAction<DirectImportForm>>
   onChainImportFormChange: import("react").Dispatch<import("react").SetStateAction<ChainImportForm>>
   onUpdateChainHop: (hop: 'first' | 'second', field: keyof ChainHopForm, value: string) => void
+  onChainImportTextChange: (value: string) => void
+  onFillChainTemplate: () => void
+  onCopyChainTemplate: () => Promise<void>
+  onApplyChainText: () => void
   onFillDirectTemplate: () => void
   onCopyDirectTemplate: () => Promise<void>
   onApplyDirectText: () => void
@@ -68,6 +73,7 @@ export function ProxyImportModalView({
   importNamePrefix,
   importGroupName,
   directImportText,
+  chainImportText,
   directImportForm,
   chainImportForm,
   groups,
@@ -90,6 +96,10 @@ export function ProxyImportModalView({
   onDirectImportFormChange,
   onChainImportFormChange,
   onUpdateChainHop,
+  onChainImportTextChange,
+  onFillChainTemplate,
+  onCopyChainTemplate,
+  onApplyChainText,
   onFillDirectTemplate,
   onCopyDirectTemplate,
   onApplyDirectText,
@@ -373,6 +383,61 @@ export function ProxyImportModalView({
                   </FormItem>
                 </div>
               </div>
+
+            <p className="text-xs text-[var(--color-text-muted)]">
+              默认第一层为本机 SOCKS5 出口 <code className="px-1 bg-[var(--color-bg-secondary)] rounded">socks5://127.0.0.1:7890</code>，只需填写第二层落地代理。
+            </p>
+            <FormItem label="代理 API URL（可选）" hint="返回 host:port:账号:密码 每行一条，或包含 proxies/data/list 的 JSON">
+              <div className="grid grid-cols-[minmax(0,1fr)_130px_auto] gap-2">
+                <Input
+                  value={importUrl}
+                  onChange={e => onImportUrlChange(e.target.value)}
+                  placeholder="https://api.example.com/proxies"
+                />
+                <Select
+                  value={importFetchProxyId}
+                  onChange={e => onImportFetchProxyIdChange(e.target.value)}
+                  disabled={fetchingImportUrl}
+                  options={[
+                    { value: '', label: '直连拉取' },
+                    ...fetchProxyOptions.map(proxy => ({
+                      value: proxy.proxyId,
+                      label: proxy.proxyName || proxy.proxyId,
+                    })),
+                  ]}
+                />
+                <Button variant="secondary" onClick={onFetchImportURL} loading={fetchingImportUrl} disabled={!importUrl.trim()}>
+                  从 API 获取
+                </Button>
+              </div>
+              {importResolvedUrl.trim() && (
+                <p className="text-xs text-[var(--color-success)] mt-1 break-all">
+                  已绑定 API：{importResolvedUrl}
+                </p>
+              )}
+            </FormItem>
+            <FormItem label="文本辅助（可选）" hint="每行一个 host:port:账号:密码，也支持 JSON 数组；点击“解析”批量导入">
+              <Textarea
+                value={chainImportText}
+                onChange={e => onChainImportTextChange(e.target.value)}
+                rows={8}
+                placeholder={CHAIN_QUICK_IMPORT_TEMPLATE}
+              />
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="secondary" onClick={onFillChainTemplate}>
+                  填入模板
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => void onCopyChainTemplate()}>
+                  复制模板
+                </Button>
+                <Button size="sm" variant="secondary" onClick={onApplyChainText} disabled={!chainImportText.trim()}>
+                  应用文本
+                </Button>
+              </div>
+              <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+                例如：us.1024proxy.io:3000:user-region-US-st-California-sid-xxx:password。有内容时“解析”按文本批量导入，第一层自动套用上面的本机 SOCKS5。
+              </p>
+            </FormItem>
             </div>
           )}
 

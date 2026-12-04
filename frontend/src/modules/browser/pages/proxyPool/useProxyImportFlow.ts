@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { toast } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
-import { fetchClashImportFromURL, setSourceIgnoredProxyNames } from '../../api'
+import { fetchClashImportFromURL, fetchTextImportFromURL, setSourceIgnoredProxyNames } from '../../api'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
   INITIAL_CHAIN_IMPORT_FORM,
   INITIAL_DIRECT_IMPORT_FORM,
+  applyChainImportText,
   buildChainImportCandidate,
+  buildChainImportCandidatesFromText,
   buildDirectImportCandidate,
   buildDirectImportCandidatesFromText,
   buildImportCandidatesFromClash,
@@ -15,10 +17,10 @@ import {
   buildKeptMissingSourceProxies,
   createExistingProxyPicker,
   nextProxyID,
-  parseChainImportJSON,
   parseClashImportText,
   parseDirectImportText,
   resolveImportSourceID,
+  toChainSocks5Hop,
   type ChainImportForm,
   type DirectImportForm,
   type ProxyDisplayInfo,
@@ -87,9 +89,12 @@ export function useProxyImportFlow({
   const handleImportModeChange = (nextMode: ProxyImportMode) => {
     setImportMode(nextMode)
     setImportResolvedUrl('')
-    if (nextMode !== 'clash') {
+    // 链式代理也支持从代理 API URL 拉取，因此 URL 与拉取代理只在单层模式清空。
+    if (nextMode === 'direct') {
       setImportUrl('')
       setImportFetchProxyId('')
+    }
+    if (nextMode !== 'clash') {
       setImportDnsServers('')
     }
   }
@@ -124,12 +129,17 @@ export function useProxyImportFlow({
 
   const handleApplyChainJSON = () => {
     try {
-      const { form, groupName } = parseChainImportJSON(chainImportText)
+      const { form, groupName, count } = applyChainImportText(chainImportText, {
+        firstHop: toChainSocks5Hop(chainImportForm.first),
+        localPort: chainImportForm.localPort,
+      })
       setChainImportForm(form)
-      setImportGroupName(groupName)
-      toast.success('JSON 已应用')
+      if (groupName) setImportGroupName(groupName)
+      toast.success(count > 1
+        ? `已应用第 1 条，共识别 ${count} 条；点击“解析”可批量导入`
+        : '文本已应用')
     } catch (error: any) {
-      toast.error(error?.message || 'JSON 应用失败')
+      toast.error(error?.message || '文本应用失败')
     }
   }
 
@@ -161,6 +171,26 @@ export function useProxyImportFlow({
 
     setFetchingImportUrl(true)
     try {
+      if (importMode === 'chain') {
+        const result = await fetchTextImportFromURL(targetURL, importFetchProxyId)
+        const content = (result?.content || '').trim()
+        if (!content) throw new Error('代理 API 返回内容为空')
+        const parsed = buildChainImportCandidatesFromText(content, {
+          firstHop: toChainSocks5Hop(chainImportForm.first),
+          localPort: chainImportForm.localPort,
+        })
+        const group = importGroupName.trim() || parsed.groupName
+        setImportResolvedUrl((result?.url || targetURL).trim())
+        setChainImportText(content)
+        if (!importGroupName.trim() && parsed.groupName) setImportGroupName(parsed.groupName)
+        setRemovedPreviewProxyNames([])
+        setPreviewList(buildImportPreview(parsed.candidates, group))
+        setImportModalOpen(false)
+        setPreviewModalOpen(true)
+        toast.success(`代理 API 获取成功，检测到 ${parsed.candidates.length} 条代理`)
+        return
+      }
+
       const result = await fetchClashImportFromURL(targetURL, importFetchProxyId)
       const content = (result?.content || '').trim()
       if (!content) throw new Error('订阅内容为空')
@@ -199,6 +229,13 @@ export function useProxyImportFlow({
         } else {
           candidates = [buildDirectImportCandidate(directImportForm)]
         }
+      } else if (chainImportText.trim()) {
+        const parsed = buildChainImportCandidatesFromText(chainImportText, {
+          firstHop: toChainSocks5Hop(chainImportForm.first),
+          localPort: chainImportForm.localPort,
+        })
+        candidates = parsed.candidates
+        if (!previewGroupName && parsed.groupName) previewGroupName = parsed.groupName
       } else {
         candidates = [buildChainImportCandidate(chainImportForm)]
       }
@@ -306,10 +343,11 @@ export function useProxyImportFlow({
     ? !!importText.trim()
     : importMode === 'direct'
       ? !!directImportText.trim() || (!!directImportForm.server.trim() && !!directImportForm.port.trim())
-      : !!chainImportForm.first.server.trim()
-        && !!chainImportForm.first.port.trim()
-        && !!chainImportForm.second.server.trim()
-        && !!chainImportForm.second.port.trim()
+      : !!chainImportText.trim()
+        || (!!chainImportForm.first.server.trim()
+          && !!chainImportForm.first.port.trim()
+          && !!chainImportForm.second.server.trim()
+          && !!chainImportForm.second.port.trim())
 
   return {
     importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importAutoRefresh, setImportAutoRefresh, importRefreshIntervalM, setImportRefreshIntervalM, importResolvedUrl, importText,

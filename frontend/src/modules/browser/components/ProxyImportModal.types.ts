@@ -1,4 +1,5 @@
 import type { BrowserProxy } from '../types'
+import { DEFAULT_CHAIN_FIRST_HOP } from '../pages/proxyPool/helpers.types'
 
 export interface ProxyImportModalProps {
   open: boolean
@@ -61,9 +62,9 @@ export const INITIAL_CHAIN_IMPORT_FORM: ChainImportForm = {
   proxyName: '',
   localPort: '',
   first: {
-    protocol: 'http',
-    server: '',
-    port: '',
+    protocol: DEFAULT_CHAIN_FIRST_HOP.protocol,
+    server: DEFAULT_CHAIN_FIRST_HOP.server,
+    port: String(DEFAULT_CHAIN_FIRST_HOP.port),
     username: '',
     password: '',
   },

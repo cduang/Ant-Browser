@@ -287,6 +287,9 @@ export function ProxyPoolImportModal({
                 />
               </FormItem>
             </div>
+            <p className="text-xs text-[var(--color-text-muted)]">
+              默认第一层为本机 SOCKS5 出口 <code className="px-1 bg-[var(--color-bg-secondary)] rounded">socks5://127.0.0.1:7890</code>，只需填写第二层落地代理。
+            </p>
             <div className="rounded-md border border-[var(--color-border)] p-3 space-y-3">
               <h4 className="text-sm font-medium text-[var(--color-text-primary)]">第一层代理</h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -377,7 +380,39 @@ export function ProxyPoolImportModal({
                 </FormItem>
               </div>
             </div>
-            <FormItem label="JSON 辅助（可选）">
+            <FormItem label="代理 API URL（可选）" hint="返回 host:port:账号:密码 每行一条，或包含 proxies/data/list 的 JSON">
+              <div className="grid grid-cols-[minmax(0,1fr)_150px_auto] gap-2">
+                <Input
+                  value={importUrl}
+                  onChange={(event) => onImportUrlChange(event.target.value)}
+                  placeholder="https://api.example.com/proxies"
+                />
+                <Select
+                  value={importFetchProxyId}
+                  onChange={(event) => onImportFetchProxyIdChange(event.target.value)}
+                  disabled={fetchingImportUrl}
+                  options={[
+                    { value: '', label: '直连拉取' },
+                    ...fetchProxyOptions.map(proxy => {
+                      const latency = proxy.lastLatencyMs
+                      return {
+                        value: proxy.proxyId,
+                        label: `${proxy.proxyName || proxy.proxyId}${typeof latency === 'number' && latency > 0 ? ` · ${latency}ms` : ''}`,
+                      }
+                    }),
+                  ]}
+                />
+                <Button variant="secondary" onClick={onFetchImportUrl} loading={fetchingImportUrl} disabled={!importUrl.trim()}>
+                  从 API 获取
+                </Button>
+              </div>
+              {importResolvedUrl.trim() && (
+                <p className="text-xs text-[var(--color-success)] mt-1 break-all">
+                  已绑定 API：{importResolvedUrl}
+                </p>
+              )}
+            </FormItem>
+            <FormItem label="文本辅助（可选）" hint="每行一个 host:port:账号:密码，也支持 JSON 数组；点击“解析”批量导入">
               <Textarea
                 value={chainImportText}
                 onChange={(event) => onChainImportTextChange(event.target.value)}
@@ -392,9 +427,12 @@ export function ProxyPoolImportModal({
                   复制模板
                 </Button>
                 <Button size="sm" variant="secondary" onClick={onApplyChainJSON} disabled={!chainImportText.trim()}>
-                  应用 JSON
+                  应用文本
                 </Button>
               </div>
+              <p className="mt-2 text-xs text-[var(--color-text-muted)]">
+                例如：us.1024proxy.io:3000:user-region-US-st-California-sid-xxx:password。有内容时“解析”按文本批量导入，第一层自动套用上面的本机 SOCKS5。
+              </p>
             </FormItem>
           </div>
         )}

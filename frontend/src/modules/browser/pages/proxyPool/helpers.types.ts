@@ -62,14 +62,21 @@ export interface ChainSocks5Config {
 
 export const CHAIN_SOCKS5_PREFIX = 'chain+socks5://'
 
+/** 链式代理默认第一层：本机 SOCKS5 出口。批量导入纯文本节点时会自动套用。 */
+export const DEFAULT_CHAIN_FIRST_HOP: ChainSocks5HopConfig = {
+  protocol: 'socks5',
+  server: '127.0.0.1',
+  port: 7890,
+}
+
 export const CHAIN_QUICK_IMPORT_TEMPLATE = `{
   "name": "",
   "group": "",
   "localPort": "",
   "first": {
-    "protocol": "http",
-    "server": "",
-    "port": "",
+    "protocol": "socks5",
+    "server": "127.0.0.1",
+    "port": "7890",
     "username": "",
     "password": ""
   },
@@ -111,9 +118,9 @@ export const INITIAL_CHAIN_IMPORT_FORM: ChainImportForm = {
   proxyName: '',
   localPort: '',
   first: {
-    protocol: 'http',
-    server: '',
-    port: '',
+    protocol: DEFAULT_CHAIN_FIRST_HOP.protocol,
+    server: DEFAULT_CHAIN_FIRST_HOP.server,
+    port: String(DEFAULT_CHAIN_FIRST_HOP.port),
     username: '',
     password: '',
   },

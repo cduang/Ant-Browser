@@ -39,6 +39,55 @@ func (a *App) BrowserProxyFetchClashByURLWithProxy(rawURL string, proxyID string
 	return a.browserProxyFetchClashByURL(rawURL, proxyID)
 }
 
+// BrowserProxyFetchTextByURL 拉取代理 API 返回的纯文本/JSON 节点列表，不做 Clash YAML 校验。
+func (a *App) BrowserProxyFetchTextByURL(rawURL string) (map[string]interface{}, error) {
+	return a.browserProxyFetchTextByURL(rawURL, "")
+}
+
+// BrowserProxyFetchTextByURLWithProxy 按当前连接栈使用指定代理拉取代理 API 文本。
+func (a *App) BrowserProxyFetchTextByURLWithProxy(rawURL string, proxyID string) (map[string]interface{}, error) {
+	return a.browserProxyFetchTextByURL(rawURL, proxyID)
+}
+
+func (a *App) browserProxyFetchTextByURL(rawURL string, proxyID string) (map[string]interface{}, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil, fmt.Errorf("代理 API URL 不能为空")
+	}
+	parsedURL, err := url.Parse(rawURL)
+	if err != nil || parsedURL.Host == "" {
+		return nil, fmt.Errorf("URL 格式无效")
+	}
+	scheme := strings.ToLower(strings.TrimSpace(parsedURL.Scheme))
+	if scheme != "http" && scheme != "https" {
+		return nil, fmt.Errorf("仅支持 http/https URL")
+	}
+
+	client := &http.Client{Timeout: clashSubscriptionTimeout}
+	if proxyID != "" {
+		proxyClient, err := a.clashSubscriptionProxyClient(proxyID)
+		if err != nil {
+			return nil, err
+		}
+		client = proxyClient
+	}
+
+	content, err := fetchProxyTextWithFallback(client, parsedURL.String(), clashSubscriptionTimeout)
+	if err != nil {
+		return nil, err
+	}
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil, fmt.Errorf("代理 API 返回内容为空")
+	}
+
+	return map[string]interface{}{
+		"url":        parsedURL.String(),
+		"content":    content,
+		"proxyCount": countProxyTextLines(content),
+	}, nil
+}
+
 func (a *App) browserProxyFetchClashByURL(rawURL string, proxyID string) (map[string]interface{}, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
@@ -126,6 +175,101 @@ func fetchClashSubscriptionWithFallback(client *http.Client, targetURL string, t
 		lastErr = fmt.Errorf("未配置可用的 User-Agent")
 	}
 	return "", nil, fmt.Errorf("拉取订阅失败: %w", lastErr)
+}
+
+// fetchProxyTextWithFallback 与 Clash 订阅使用同一组 UA 回退策略，但不要求内容是 YAML。
+func fetchProxyTextWithFallback(client *http.Client, targetURL string, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	var lastErr error
+	for _, userAgent := range clashSubscriptionUserAgents {
+		if ctx.Err() != nil {
+			return "", clashSubscriptionTimeoutError(timeout)
+		}
+		content, err := fetchProxyTextWithUserAgent(ctx, client, targetURL, userAgent)
+		if err == nil {
+			return content, nil
+		}
+		lastErr = err
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", clashSubscriptionTimeoutError(timeout)
+		}
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("未配置可用的 User-Agent")
+	}
+	return "", fmt.Errorf("拉取代理 API 失败: %w", lastErr)
+}
+
+func fetchProxyTextWithUserAgent(ctx context.Context, client *http.Client, targetURL string, userAgent string) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, targetURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败")
+	}
+	req = req.WithContext(ctx)
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "text/plain,application/json,application/yaml,text/yaml,*/*")
+	req.Header.Set("Cache-Control", "no-cache")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("网络请求失败")
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxClashSubscriptionBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("读取代理 API 内容失败")
+	}
+	if len(body) > maxClashSubscriptionBytes {
+		return "", fmt.Errorf("代理 API 内容过大（超过 8MB）")
+	}
+
+	return decodeProxyAPIText(string(body)), nil
+}
+
+// decodeProxyAPIText 兼顾 plain / URL-encoded / base64 三种常见的代理 API 返回格式。
+func decodeProxyAPIText(body string) string {
+	baseText := strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n"))
+	if baseText == "" {
+		return ""
+	}
+
+	best := baseText
+	bestCount := countProxyTextLines(baseText)
+	candidates := make([]string, 0, 2)
+	if unescaped, err := url.QueryUnescape(baseText); err == nil {
+		unescaped = strings.TrimSpace(strings.ReplaceAll(unescaped, "\r\n", "\n"))
+		if unescaped != "" && unescaped != baseText {
+			candidates = append(candidates, unescaped)
+		}
+	}
+	if decoded, ok := decodeBase64Text(baseText); ok {
+		candidates = append(candidates, decoded)
+	}
+	for _, candidate := range candidates {
+		if count := countProxyTextLines(candidate); count > bestCount {
+			best = candidate
+			bestCount = count
+		}
+	}
+	return best
+}
+
+func countProxyTextLines(content string) int {
+	count := 0
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		count++
+	}
+	return count
 }
 
 func clashSubscriptionTimeoutError(timeout time.Duration) error {

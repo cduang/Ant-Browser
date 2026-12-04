@@ -2,9 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, toast } from '../../../shared/components'
 import type { TableColumn } from '../../../shared/components/Table'
 import type { BrowserProxy } from '../types'
-import { fetchClashImportFromURL, saveBrowserProxies } from '../api'
+import { fetchClashImportFromURL, fetchTextImportFromURL, saveBrowserProxies } from '../api'
 import { selectUsableProxies, useProxySpeedStore } from '../proxySpeedStore'
-import { DIRECT_QUICK_IMPORT_TEMPLATE, buildDirectImportCandidatesFromText, parseDirectImportText } from '../pages/proxyPool/helpers'
+import {
+  CHAIN_QUICK_IMPORT_TEMPLATE,
+  DIRECT_QUICK_IMPORT_TEMPLATE,
+  applyChainImportText,
+  buildChainImportCandidatesFromText,
+  buildDirectImportCandidatesFromText,
+  toChainSocks5Hop,
+  parseDirectImportText,
+} from '../pages/proxyPool/helpers'
 import {
   INITIAL_CHAIN_IMPORT_FORM,
   INITIAL_DIRECT_IMPORT_FORM,
@@ -44,6 +52,7 @@ export function ProxyImportModal({
   const [importNamePrefix, setImportNamePrefix] = useState('')
   const [importGroupName, setImportGroupName] = useState('')
   const [directImportText, setDirectImportText] = useState('')
+  const [chainImportText, setChainImportText] = useState('')
   const [directImportForm, setDirectImportForm] = useState<DirectImportForm>(() => ({ ...INITIAL_DIRECT_IMPORT_FORM }))
   const [chainImportForm, setChainImportForm] = useState<ChainImportForm>(() => ({ ...INITIAL_CHAIN_IMPORT_FORM }))
   const [previewModalOpen, setPreviewModalOpen] = useState(false)
@@ -72,6 +81,7 @@ export function ProxyImportModal({
     setImportNamePrefix('')
     setImportGroupName('')
     setDirectImportText('')
+    setChainImportText('')
     setDirectImportForm({ ...INITIAL_DIRECT_IMPORT_FORM })
     setChainImportForm({ ...INITIAL_CHAIN_IMPORT_FORM })
     setPreviewList([])
@@ -80,9 +90,11 @@ export function ProxyImportModal({
   const handleImportModeChange = (nextMode: ProxyImportMode) => {
     setImportMode(nextMode)
     setImportResolvedUrl('')
-    if (nextMode !== 'clash') {
+    if (nextMode === 'direct') {
       setImportUrl('')
       setImportFetchProxyId('')
+    }
+    if (nextMode !== 'clash') {
       setImportDnsServers('')
     }
   }
@@ -106,6 +118,24 @@ export function ProxyImportModal({
 
     setFetchingImportUrl(true)
     try {
+      if (importMode === 'chain') {
+        const result = await fetchTextImportFromURL(targetURL, importFetchProxyId)
+        const content = (result?.content || '').trim()
+        if (!content) throw new Error('代理 API 返回内容为空')
+        const parsed = buildChainImportCandidatesFromText(content, {
+          firstHop: toChainSocks5Hop(chainImportForm.first),
+          localPort: chainImportForm.localPort,
+        })
+        const group = importGroupName.trim() || parsed.groupName
+        setImportResolvedUrl((result?.url || targetURL).trim())
+        setChainImportText(content)
+        if (!importGroupName.trim() && parsed.groupName) setImportGroupName(parsed.groupName)
+        setPreviewList(buildImportPreview(parsed.candidates, group))
+        setPreviewModalOpen(true)
+        toast.success(`代理 API 获取成功，检测到 ${parsed.candidates.length} 条代理`)
+        return
+      }
+
       const result = await fetchClashImportFromURL(targetURL, importFetchProxyId)
       const content = (result?.content || '').trim()
       if (!content) {
@@ -148,6 +178,13 @@ export function ProxyImportModal({
         } else {
           candidates = [buildDirectImportCandidate(directImportForm)]
         }
+      } else if (chainImportText.trim()) {
+        const parsed = buildChainImportCandidatesFromText(chainImportText, {
+          firstHop: toChainSocks5Hop(chainImportForm.first),
+          localPort: chainImportForm.localPort,
+        })
+        candidates = parsed.candidates
+        if (!previewGroupName && parsed.groupName) previewGroupName = parsed.groupName
       } else {
         candidates = [buildChainImportCandidate(chainImportForm)]
       }
@@ -188,6 +225,38 @@ export function ProxyImportModal({
       }
       setDirectImportText('')
       toast.success('文本已应用')
+    } catch (error: any) {
+      toast.error(error?.message || '文本应用失败')
+    }
+  }
+
+  const handleFillChainTemplate = () => {
+    setChainImportText(CHAIN_QUICK_IMPORT_TEMPLATE)
+  }
+
+  const handleCopyChainTemplate = async () => {
+    try {
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error('当前环境不支持剪贴板')
+      }
+      await navigator.clipboard.writeText(CHAIN_QUICK_IMPORT_TEMPLATE)
+      toast.success('链式代理模板已复制')
+    } catch (error: any) {
+      toast.error(error?.message || '复制模板失败')
+    }
+  }
+
+  const handleApplyChainText = () => {
+    try {
+      const { form, groupName, count } = applyChainImportText(chainImportText, {
+        firstHop: toChainSocks5Hop(chainImportForm.first),
+        localPort: chainImportForm.localPort,
+      })
+      setChainImportForm(form)
+      if (groupName) setImportGroupName(groupName)
+      toast.success(count > 1
+        ? `已应用第 1 条，共识别 ${count} 条；点击“解析”可批量导入`
+        : '文本已应用')
     } catch (error: any) {
       toast.error(error?.message || '文本应用失败')
     }
@@ -269,10 +338,11 @@ export function ProxyImportModal({
     ? !!importText.trim()
     : importMode === 'direct'
       ? !!directImportText.trim() || (!!directImportForm.server.trim() && !!directImportForm.port.trim())
-      : !!chainImportForm.first.server.trim()
-        && !!chainImportForm.first.port.trim()
-        && !!chainImportForm.second.server.trim()
-        && !!chainImportForm.second.port.trim()
+      : !!chainImportText.trim()
+        || (!!chainImportForm.first.server.trim()
+          && !!chainImportForm.first.port.trim()
+          && !!chainImportForm.second.server.trim()
+          && !!chainImportForm.second.port.trim())
 
   const previewColumns = useMemo<TableColumn<ProxyDisplayInfo>[]>(() => [
     { key: 'proxyName', title: '代理名称', width: '200px' },
@@ -310,6 +380,7 @@ export function ProxyImportModal({
       importNamePrefix={importNamePrefix}
       importGroupName={importGroupName}
       directImportText={directImportText}
+      chainImportText={chainImportText}
       directImportForm={directImportForm}
       chainImportForm={chainImportForm}
       groups={groups}
@@ -332,6 +403,10 @@ export function ProxyImportModal({
       onDirectImportFormChange={setDirectImportForm}
       onChainImportFormChange={setChainImportForm}
       onUpdateChainHop={updateChainHop}
+      onChainImportTextChange={setChainImportText}
+      onFillChainTemplate={handleFillChainTemplate}
+      onCopyChainTemplate={handleCopyChainTemplate}
+      onApplyChainText={handleApplyChainText}
       onFillDirectTemplate={handleFillDirectTemplate}
       onCopyDirectTemplate={handleCopyDirectTemplate}
       onApplyDirectText={handleApplyDirectText}

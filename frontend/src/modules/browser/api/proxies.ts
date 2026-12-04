@@ -54,6 +54,12 @@ export interface ClashImportURLResult {
   suggestedGroup?: string
 }
 
+export interface TextImportURLResult {
+  url: string
+  content: string
+  proxyCount: number
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -242,6 +248,44 @@ export async function fetchClashImportFromURL(targetURL: string, proxyId = ''): 
   }
 
   throw new Error('当前环境不支持 URL 导入 Clash 配置')
+}
+
+/** 拉取代理 API 返回的纯文本/JSON 节点列表（链式代理批量导入用）。 */
+export async function fetchTextImportFromURL(targetURL: string, proxyId = ''): Promise<TextImportURLResult> {
+  const bindings: any = await getBindings()
+  const trimmedProxyId = proxyId.trim()
+  if (trimmedProxyId && bindings?.BrowserProxyFetchTextByURLWithProxy) {
+    return (await bindings.BrowserProxyFetchTextByURLWithProxy(targetURL, trimmedProxyId)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+  if (bindings?.BrowserProxyFetchTextByURL) {
+    return (await bindings.BrowserProxyFetchTextByURL(targetURL)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+
+  const goApp = getGoApp()
+  if (trimmedProxyId && goApp?.BrowserProxyFetchTextByURLWithProxy) {
+    return (await goApp.BrowserProxyFetchTextByURLWithProxy(targetURL, trimmedProxyId)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+  if (goApp?.BrowserProxyFetchTextByURL) {
+    return (await goApp.BrowserProxyFetchTextByURL(targetURL)) || {
+      url: targetURL,
+      content: '',
+      proxyCount: 0,
+    }
+  }
+
+  throw new Error('当前环境不支持代理 API URL 导入')
 }
 
 export async function saveBrowserProxies(proxies: BrowserProxy[]): Promise<boolean> {
