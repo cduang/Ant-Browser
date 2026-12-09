@@ -292,7 +292,7 @@ export function ProxyPoolPage() {
     confirmedInvalidList,
     confirmedInvalidCount,
     suspectedInvalidCount,
-    healthOnlyFailedCount,
+    ipHealthFailedCount,
     invalidDeleteConfirmOpen,
     setInvalidDeleteConfirmOpen,
     handleDeleteInvalidClick,
@@ -711,7 +711,7 @@ export function ProxyPoolPage() {
         content={
           <div className="space-y-2 text-sm">
             <p>
-              将删除 <span className="font-medium text-red-500">{confirmedInvalidCount}</span> 个确定失效代理：测速超时/失败，且没有更新的 IP 健康成功证据。
+              将删除 <span className="font-medium text-red-500">{confirmedInvalidCount}</span> 个确定失效代理（其中 IP 健康检测失败 {ipHealthFailedCount} 个）：IP 健康检测失败，或测速超时/失败且没有更新的 IP 健康成功证据。
             </p>
             {confirmedInvalidList.length > 0 && (
               <div className="max-h-40 overflow-y-auto rounded-lg bg-[var(--color-bg-muted)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
@@ -720,7 +720,11 @@ export function ProxyPoolPage() {
                   {confirmedInvalidList.slice(0, 10).map(proxy => (
                     <li key={proxy.proxyId} className="truncate" title={proxy.proxyName}>
                       {proxy.proxyName}
-                      {proxy.ipHealthFailed ? '（测速失败 + IP健康失败）' : '（测速失败，IP健康未检测/已过期）'}
+                      {proxy.ipHealthFailed
+                        ? proxy.speedFailed
+                          ? '（测速失败 + IP健康失败）'
+                          : '（IP健康失败）'
+                        : '（测速失败，IP健康未检测/已过期）'}
                     </li>
                   ))}
                 </ul>
@@ -729,9 +733,9 @@ export function ProxyPoolPage() {
                 )}
               </div>
             )}
-            {(suspectedInvalidCount > 0 || healthOnlyFailedCount > 0) && (
+            {suspectedInvalidCount > 0 && (
               <p className="text-xs text-[var(--color-text-muted)]">
-                按“IP健康仅供参考”保留：{suspectedInvalidCount} 个疑似失效（测速失败但 IP 健康成功且更新），{healthOnlyFailedCount} 个测速正常但 IP 健康失败。
+                仍保留 {suspectedInvalidCount} 个疑似失效：测速失败但 IP 健康成功且不早于测速时间。
               </p>
             )}
             <p className="text-xs text-[var(--color-text-muted)]">未测速、测试中、协议不支持、内置直连不会删除；删除后不可恢复。</p>

@@ -44,25 +44,35 @@ export function useProxySelection({
   const someFilteredSelected = selectableFilteredList.some(p => selectedIds.has(p.proxyId))
   const selectedCount = selectedIds.size
 
-  // 判定口径：测速是可用性主判据，IP 健康仅供参考。
-  // 1) 测速成功 -> 保留，即便 IP 健康失败（截图里“568ms + IP健康失败”属于这种）。
+  // 判定口径（用户确认：IP 健康检测不到也算有问题）：
+  // 1) IP 健康检测失败 -> 确定失效，直接删除，即使延迟正常。
   // 2) 测速超时/失败 + 没有更新的 IP 健康成功证据 -> 确定失效，可批量删除。
   // 3) 测速超时/失败 + IP 健康成功且不早于本次测速 -> 疑似失效，只提示不自动删。
   // 4) 未测速/测试中/协议不支持/内置直连 -> 一律不动。
   const invalidSummary = useMemo(() => {
     const confirmed: ConfirmedInvalidProxy[] = []
     let suspectedCount = 0
-    let healthOnlyFailedCount = 0
+    let ipHealthFailedCount = 0
 
     proxies.forEach(proxy => {
       if (BUILTIN_PROXY_IDS.has(proxy.proxyId) || proxy.proxyConfig === 'direct://') return
 
       const latency = latencyMap[proxy.proxyId]
       const speedFailed = latency === -2 || latency === -4
-      const speedOk = typeof latency === 'number' && latency >= 0
       const health = ipHealthMap[proxy.proxyId]
       const healthFailed = !!health && !health.ok
       const healthOk = !!health?.ok
+
+      if (healthFailed) {
+        ipHealthFailedCount++
+        confirmed.push({
+          proxyId: proxy.proxyId,
+          proxyName: proxy.proxyName || proxy.proxyId,
+          speedFailed,
+          ipHealthFailed: true,
+        })
+        return
+      }
 
       if (speedFailed) {
         const speedTestedAt = speedResults[proxy.proxyId]?.testedAt || proxy.lastTestedAt
@@ -73,18 +83,15 @@ export function useProxySelection({
             proxyId: proxy.proxyId,
             proxyName: proxy.proxyName || proxy.proxyId,
             speedFailed: true,
-            ipHealthFailed: healthFailed,
+            ipHealthFailed: false,
           })
         } else {
           suspectedCount++
         }
-        return
       }
-
-      if (speedOk && healthFailed) healthOnlyFailedCount++
     })
 
-    return { confirmed, suspectedCount, healthOnlyFailedCount }
+    return { confirmed, suspectedCount, ipHealthFailedCount }
   }, [proxies, latencyMap, ipHealthMap, speedResults])
 
   const confirmedInvalidCount = invalidSummary.confirmed.length
@@ -176,7 +183,7 @@ export function useProxySelection({
     confirmedInvalidList: invalidSummary.confirmed,
     confirmedInvalidCount,
     suspectedInvalidCount: invalidSummary.suspectedCount,
-    healthOnlyFailedCount: invalidSummary.healthOnlyFailedCount,
+    ipHealthFailedCount: invalidSummary.ipHealthFailedCount,
     invalidDeleteConfirmOpen,
     setInvalidDeleteConfirmOpen,
     handleDeleteInvalidClick,
