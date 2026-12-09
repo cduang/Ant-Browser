@@ -2,11 +2,14 @@ import { Button, Card } from '../../../../shared/components'
 interface ProxyPoolHeaderProps {
   checkingAllIPHealth: boolean
   cleaningMissing: boolean
+  confirmedInvalidCount: number
   currentConnectorStatus: string
+  deletingInvalid: boolean
   hasURLImportSources: boolean
   missingCount: number
   onCheckAllIPHealth: () => void
   onCleanupMissing: () => void
+  onDeleteInvalid: () => void
   onOpenImport: () => void
   onOpenVirtualGroups: () => void
   onOpenCoreDownload: () => void
@@ -22,11 +25,14 @@ interface ProxyPoolHeaderProps {
 export function ProxyPoolHeader({
   checkingAllIPHealth,
   cleaningMissing,
+  confirmedInvalidCount,
   currentConnectorStatus,
+  deletingInvalid,
   hasURLImportSources,
   missingCount,
   onCheckAllIPHealth,
   onCleanupMissing,
+  onDeleteInvalid,
   onOpenImport,
   onOpenVirtualGroups,
   onOpenCoreDownload,
@@ -101,6 +107,16 @@ export function ProxyPoolHeader({
             disabled={missingCount === 0}
           >
             清理异常{missingCount > 0 ? ` (${missingCount})` : ''}
+          </Button>
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={onDeleteInvalid}
+            loading={deletingInvalid}
+            disabled={confirmedInvalidCount === 0}
+            title="删除测速超时/失败且无更新 IP 健康成功证据的节点"
+          >
+            删除失效代理{confirmedInvalidCount > 0 ? ` (${confirmedInvalidCount})` : ''}
           </Button>
           <Button size="sm" onClick={onOpenImport}>导入代理</Button>
           <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />

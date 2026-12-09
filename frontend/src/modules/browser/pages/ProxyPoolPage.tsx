@@ -289,7 +289,23 @@ export function ProxyPoolPage() {
     handleToggleOne,
     handleBatchDeleteConfirm,
     removeSelectedId,
-  } = useProxySelection({ proxies, filteredList, saveProxies })
+    confirmedInvalidList,
+    confirmedInvalidCount,
+    suspectedInvalidCount,
+    healthOnlyFailedCount,
+    invalidDeleteConfirmOpen,
+    setInvalidDeleteConfirmOpen,
+    handleDeleteInvalidClick,
+    handleDeleteInvalidConfirm,
+    deletingInvalid,
+  } = useProxySelection({
+    proxies,
+    filteredList,
+    latencyMap,
+    ipHealthMap,
+    speedResults,
+    saveProxies,
+  })
 
   const [cleanupPreview, setCleanupPreview] = useState<ProxyMissingCleanupResult | null>(null)
   const [cleaningMissing, setCleaningMissing] = useState(false)
@@ -457,11 +473,14 @@ export function ProxyPoolPage() {
       <ProxyPoolHeader
         checkingAllIPHealth={checkingAllIPHealth}
         cleaningMissing={cleaningMissing}
+        confirmedInvalidCount={confirmedInvalidCount}
         currentConnectorStatus={currentCoreStatus?.message || '未知'}
+        deletingInvalid={deletingInvalid}
         hasURLImportSources={hasURLImportSources}
         missingCount={missingCount}
         onCheckAllIPHealth={() => void handleCheckAllIPHealth(filteredList.filter(record => !record.isVirtual))}
         onCleanupMissing={() => void handleCleanupMissingClick()}
+        onDeleteInvalid={() => void handleDeleteInvalidClick()}
         onOpenSettings={() => void openCheckSettings()}
         onOpenSourceManager={() => setSourceManagerOpen(true)}
         onOpenUsageGuide={() => setUsageGuideOpen(true)}
@@ -681,6 +700,44 @@ export function ProxyPoolPage() {
 
       <ConfirmModal open={batchDeleteConfirmOpen} onClose={() => setBatchDeleteConfirmOpen(false)} onConfirm={handleBatchDeleteConfirm}
         title="批量删除" content={`确定要删除选中的 ${selectedCount} 个代理吗？此操作不可恢复。`} confirmText="删除" danger />
+
+      <ConfirmModal
+        open={invalidDeleteConfirmOpen}
+        onClose={() => setInvalidDeleteConfirmOpen(false)}
+        onConfirm={() => void handleDeleteInvalidConfirm()}
+        title="删除确定失效代理"
+        confirmText="删除"
+        danger
+        content={
+          <div className="space-y-2 text-sm">
+            <p>
+              将删除 <span className="font-medium text-red-500">{confirmedInvalidCount}</span> 个确定失效代理：测速超时/失败，且没有更新的 IP 健康成功证据。
+            </p>
+            {confirmedInvalidList.length > 0 && (
+              <div className="max-h-40 overflow-y-auto rounded-lg bg-[var(--color-bg-muted)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                <p className="font-medium text-[var(--color-text-primary)]">即将删除：</p>
+                <ul className="mt-1 space-y-0.5">
+                  {confirmedInvalidList.slice(0, 10).map(proxy => (
+                    <li key={proxy.proxyId} className="truncate" title={proxy.proxyName}>
+                      {proxy.proxyName}
+                      {proxy.ipHealthFailed ? '（测速失败 + IP健康失败）' : '（测速失败，IP健康未检测/已过期）'}
+                    </li>
+                  ))}
+                </ul>
+                {confirmedInvalidList.length > 10 && (
+                  <p className="mt-1">…另有 {confirmedInvalidList.length - 10} 个</p>
+                )}
+              </div>
+            )}
+            {(suspectedInvalidCount > 0 || healthOnlyFailedCount > 0) && (
+              <p className="text-xs text-[var(--color-text-muted)]">
+                按“IP健康仅供参考”保留：{suspectedInvalidCount} 个疑似失效（测速失败但 IP 健康成功且更新），{healthOnlyFailedCount} 个测速正常但 IP 健康失败。
+              </p>
+            )}
+            <p className="text-xs text-[var(--color-text-muted)]">未测速、测试中、协议不支持、内置直连不会删除；删除后不可恢复。</p>
+          </div>
+        }
+      />
 
       <ConfirmModal
         open={!!cleanupPreview}
